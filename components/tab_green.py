@@ -1,5 +1,6 @@
 import pandas as pd
 import streamlit as st
+from components.qr_helper import build_checkin_url, generate_qr_png
 from config.settings import DIEM_DEN_DATA, get_checkin_codes
 from services.auth_service import claim_green_credits, get_today_claim
 
@@ -10,6 +11,18 @@ def render_green_tab():
     user_id = user["id"]
 
     data_diem_den = pd.DataFrame(DIEM_DEN_DATA)
+    checkin_codes, demo_codes = get_checkin_codes()
+
+    # Xử lý tự động điền nếu du khách vừa quét mã QR tại điểm đến
+    pending_code = st.session_state.pop("pending_qr_checkin", None)
+    if pending_code:
+        st.session_state["green_checkin_code"] = pending_code
+        # Tự động tìm và chọn đúng điểm đến tương ứng với mã QR
+        for place_name, code_val in checkin_codes.items():
+            if code_val.strip().upper() == pending_code:
+                st.session_state["green_dest"] = place_name
+                break
+        st.toast(f"Đã nhận diện mã check-in từ QR: {pending_code}", icon="✅")
 
     st.subheader("1. Bản đồ nhiệt mật độ khách trên toàn tuyến di sản")
     st.caption(
@@ -28,23 +41,48 @@ def render_green_tab():
 
     st.subheader("2. Tính toán Lộ trình Xanh & Nhận Tín chỉ")
     st.caption(
-        "Để nhận Tín chỉ Xanh, bạn cần nhập **mã check-in** in trên bảng QR đặt tại điểm đến - "
-        "chứng minh bạn đã thực sự có mặt tại đó."
+        "Quét mã QR đặt tại điểm đến (hệ thống sẽ tự động điền mã) hoặc nhập thủ công mã in trên bảng QR "
+        "để xác nhận bạn đã có mặt tại đó."
     )
 
-    checkin_codes, demo_codes = get_checkin_codes()
     if demo_codes:
         st.markdown(
-            '<div class="section-icon-heading compact"><i class="fa-solid fa-flask"></i>'
-            '<span>Chế độ trình diễn: xem mã check-in mẫu</span></div>',
+            '<div class="section-icon-heading compact"><i class="fa-solid fa-qrcode"></i>'
+            '<span>Chế độ trình diễn: Bảng mã QR & Check-in mẫu tại điểm đến</span></div>',
             unsafe_allow_html=True,
         )
-        with st.expander("Xem mã check-in mẫu"):
+        with st.expander("Xem & Tải mã QR check-in từng điểm đến"):
             st.dataframe(
-                pd.DataFrame({"Điểm đến": list(checkin_codes.keys()), "Mã check-in": list(checkin_codes.values())}),
+                pd.DataFrame(
+                    {
+                        "Điểm đến": list(checkin_codes.keys()),
+                        "Mã check-in": list(checkin_codes.values()),
+                    }
+                ),
                 width="stretch",
                 hide_index=True,
             )
+            st.caption(
+                "Quét trực tiếp bằng camera điện thoại hoặc tải ảnh PNG dưới đây để in bảng đặt tại điểm du lịch:"
+            )
+            qr_cols = st.columns(len(checkin_codes))
+            for idx, (place_name, code_val) in enumerate(checkin_codes.items()):
+                checkin_url = build_checkin_url(code_val)
+                qr_png = generate_qr_png(checkin_url, box_size=6, border=2)
+                with qr_cols[idx]:
+                    st.image(
+                        qr_png,
+                        caption=f"{place_name}\n({code_val})",
+                        width="stretch",
+                    )
+                    st.download_button(
+                        label=f"Tải QR {code_val}",
+                        data=qr_png,
+                        file_name=f"QR_Checkin_{code_val}.png",
+                        mime="image/png",
+                        key=f"dl_qr_{code_val}",
+                        width="stretch",
+                    )
 
     today_claim = get_today_claim(user_id)
     if today_claim:
@@ -60,18 +98,27 @@ def render_green_tab():
     with col2:
         phuong_tien = st.selectbox(
             "Phương tiện di chuyển:",
-            ("Xe đạp", "Đi bộ / Thuyền nan", "Xe điện / Xe buýt liên vùng", "Ô tô cá nhân / Xe máy"),
+            (
+                "Xe đạp",
+                "Đi bộ / Thuyền nan",
+                "Xe điện / Xe buýt liên vùng",
+                "Ô tô cá nhân / Xe máy",
+            ),
             key="green_vehicle",
         )
     with col3:
         khoang_cach = st.number_input(
-            "Quãng đường dự kiến (km):", min_value=1, max_value=50, value=10, key="green_dist"
+            "Quãng đường dự kiến (km):",
+            min_value=1,
+            max_value=50,
+            value=10,
+            key="green_dist",
         )
 
     ma_checkin = st.text_input(
         "Mã check-in tại điểm đến:",
         key="green_checkin_code",
-        placeholder="Nhập mã in trên bảng QR tại điểm đến",
+        placeholder="Quét mã QR tại điểm đến hoặc nhập mã thủ công",
     )
 
     flash = st.session_state.pop("green_flash", None)
@@ -121,12 +168,13 @@ def render_green_tab():
 
         claimed, actual_points = claim_green_credits(user_id, diem_chon, diem_cong, co2_tiet_kiem)
         if claimed:
-            # Lưu thông báo rồi chạy lại trang để số dư ở thanh bên cập nhật ngay,
-            # thông báo sẽ hiện lại sau khi chạy lại (không bị mất như khi gọi st.rerun() trực tiếp)
             st.session_state.green_flash = (
-                f"Kết quả: Bạn giảm được **{co2_tiet_kiem} kg CO2** và nhận được **+{actual_points} Tín chỉ Xanh**!",
+                f"Kết quả: Bạn giảm được **{co2_tiet_kiem} kg CO2** và nhận được "
+                f"**+{actual_points} Tín chỉ Xanh**!",
                 loi_khuyen,
             )
+            # Xóa param trên URL sau khi đã claim thành công
+            st.query_params.clear()
             st.rerun()
         else:
             st.warning(

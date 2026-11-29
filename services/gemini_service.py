@@ -3,7 +3,7 @@ Module: services/gemini_service.py
 Chức năng:
     - Kết nối tới ShopAIKey Gateway qua chuẩn OpenAI Compatible (/v1/chat/completions).
     - Tự động chuyển sang model dự phòng (Fallback) nếu model chính bị Rate Limit (429) hoặc quá tải.
-    - Hỗ trợ đầy đủ lịch sử hội thoại nối tiếp từ SQLite, Micro (input_audio) và TTS tiếng Việt.
+    - Hỗ trợ lịch sử hội thoại từ SQLite, Micro (input_audio) và TTS đa ngôn ngữ.
 """
 
 import base64
@@ -17,6 +17,7 @@ import urllib.request
 from dataclasses import dataclass
 
 from gtts import gTTS
+from gtts.tts import gTTSError
 
 from config.settings import get_api_key, get_base_url, get_model_name
 
@@ -158,9 +159,11 @@ def fetch_gemini_reply(
                     {
                         "type": "text",
                         "text": (
-                            "Hãy nghe câu hỏi tiếng Việt của du khách trong đoạn âm thanh này và trả lời dựa trên ngữ cảnh "
-                            "cuộc trò chuyện trước đó. Chỉ trả về JSON hợp lệ gồm 2 khóa: "
-                            "'cau_hoi' (câu hỏi chép lại nguyên văn bằng chữ) và 'tra_loi' (câu trả lời chi tiết bằng Markdown)."
+                            "Listen to the tourist's question in this audio (in any language such as Vietnamese, English, Chinese, Japanese, Korean, French, etc.) "
+                            "and reply in the EXACT SAME LANGUAGE as the user's speech based on the conversation context. "
+                            "Return ONLY valid JSON with 2 keys: "
+                            "'cau_hoi' (exact verbatim transcript of the user's audio) and "
+                            "'tra_loi' (detailed Markdown response in the same language)."
                         ),
                     },
                     {
@@ -240,15 +243,37 @@ def stream_text_smoothly(full_text: str):
         time.sleep(0.015)
 
 
-def text_to_speech_vi(text: str) -> bytes | None:
-    """Chuyển đổi văn bản câu trả lời thành tệp âm thanh giọng đọc tiếng Việt (MP3)."""
+def _detect_tts_lang(text: str) -> str:
+    """Nhận diện nhanh mã ngôn ngữ gTTS từ nội dung văn bản."""
+    if re.search(r"[\u3040-\u30ff]", text):
+        return "ja"
+    if re.search(r"[\uac00-\ud7af]", text):
+        return "ko"
+    if re.search(r"[\u4e00-\u9fff]", text):
+        return "zh-CN"
+    if re.search(
+        r"[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]",
+        text.lower(),
+    ):
+        return "vi"
+    if re.search(r"\b(bonjour|merci|avec|pour|dans|les|des|est|vous)\b", text.lower()):
+        return "fr"
+    return "en"
+
+
+def text_to_speech_auto(text: str) -> bytes | None:
+    """Chuyển đổi văn bản sang MP3 theo đúng ngôn ngữ của câu trả lời."""
     try:
-        clean_text = text.replace("*", "").replace("#", "").replace("-", " ")
-        tts = gTTS(text=clean_text, lang="vi")
+        clean_text = re.sub(r"[*#`>-]", " ", text).strip()
+        lang_code = _detect_tts_lang(clean_text)
+        tts = gTTS(text=clean_text, lang=lang_code)
         fp = io.BytesIO()
         tts.write_to_fp(fp)
         fp.seek(0)
         return fp.read()
-    except Exception as err:
+    except (gTTSError, ValueError, OSError) as err:
         logger.error(f"[TTS Error]: {err}")
         return None
+
+
+text_to_speech_vi = text_to_speech_auto

@@ -16,6 +16,11 @@ st.set_page_config(
 
 initialize_database()
 
+# Bắt tham số ?checkin=... từ mã QR ngay khi truy cập trang
+qr_checkin = st.query_params.get("checkin")
+if qr_checkin:
+    st.session_state["pending_qr_checkin"] = str(qr_checkin).strip().upper()
+
 stylesheet_path = Path(__file__).resolve().parent / "assets" / "style.css"
 if stylesheet_path.exists():
     with stylesheet_path.open(encoding="utf-8") as stylesheet:

@@ -127,7 +127,9 @@ def render_guide_tab():
         "QUAN TRỌNG: Hãy đọc kỹ toàn bộ lịch sử hội thoại trước đó. Nếu du khách vừa hỏi lịch trình 1 ngày và giờ yêu cầu mở rộng "
         "thành 2 hoặc 3 ngày ở khu vực tương tự, hãy kế thừa các điểm đã gợi ý và bổ sung lịch trình chi tiết từng buổi "
         "(Sáng - Trưa - Chiều - Tối) cho đủ số ngày yêu cầu. Trình bày rõ ràng bằng các gạch đầu dòng. "
-        "Giá vé và giờ mở cửa có thể thay đổi, hãy nhắc du khách kiểm tra lại thông tin chính thức trước khi đi."
+        "Giá vé và giờ mở cửa có thể thay đổi, hãy nhắc du khách kiểm tra lại thông tin chính thức trước khi đi. "
+        "QUY TẮC NGÔN NGỮ: Luôn tự động nhận diện ngôn ngữ du khách sử dụng (tiếng Việt, Anh, Trung, Nhật, Hàn, Pháp...) "
+        "và trả lời hoàn toàn bằng chính ngôn ngữ đó."
     )
 
     with st.chat_message("assistant"):

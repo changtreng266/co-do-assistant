@@ -11,7 +11,7 @@ from services.gemini_service import (
     VOICE_PREFIX,
     fetch_gemini_reply,
     stream_text_smoothly,
-    text_to_speech_vi,
+    text_to_speech_auto,
 )
 
 
@@ -110,10 +110,15 @@ def render_history_tab():
         st.markdown(user_text)
 
     with st.chat_message("assistant"):
+        persona_instruction = (
+            f"{HISTORICAL_PROMPTS[nhan_vat]} "
+            "QUY TẮC NGÔN NGỮ: Nếu du khách giao tiếp bằng ngôn ngữ khác (tiếng Anh, Trung, Nhật, Hàn, Pháp...), "
+            "hãy giữ nguyên phong thái, tính cách lịch sử của nhân vật nhưng trả lời hoàn toàn bằng ngôn ngữ của du khách."
+        )
         with st.spinner(f"{nhan_vat} đang hồi đáp..."):
             result = fetch_gemini_reply(
                 messages=api_messages,
-                system_instruction=HISTORICAL_PROMPTS[nhan_vat],
+                system_instruction=persona_instruction,
                 temperature=0.7,
                 audio_bytes=audio_bytes_in,
                 persona=True,
@@ -128,7 +133,7 @@ def render_history_tab():
         audio_bytes_out = None
         if bat_giong_noi and reply:
             with st.spinner("Đang tạo giọng đọc..."):
-                audio_bytes_out = text_to_speech_vi(str(reply))
+                audio_bytes_out = text_to_speech_auto(str(reply))
             if audio_bytes_out:
                 st.audio(audio_bytes_out, format="audio/mp3", autoplay=True)
 

@@ -1,6 +1,7 @@
 import hmac
 import pandas as pd
 import streamlit as st
+from components.qr_helper import generate_qr_png
 from config.settings import BAN_DO_DATA, DANH_SACH_QUA, get_staff_pin
 from services.auth_service import (
     get_green_credits,
@@ -41,8 +42,18 @@ def render_map_gift_tab():
         if flash:
             gift_name, code = flash
             st.success(f"Chúc mừng! Bạn đã đổi thành công **{gift_name}**.")
-            st.code(f"MÃ ƯU ĐÃI CỦA BẠN: {code}", language="text")
-            st.caption("Xuất trình mã này tại quầy lưu niệm làng nghề hoặc cổng soát vé để nhận quà.")
+            col_code, col_qr = st.columns([2, 1])
+            with col_code:
+                st.code(f"MÃ ƯU ĐÃI CỦA BẠN:\n{code}", language="text")
+                st.caption(
+                    "Xuất trình mã chữ hoặc mã QR này tại quầy lưu niệm làng nghề để nhận quà."
+                )
+            with col_qr:
+                st.image(
+                    generate_qr_png(code, box_size=6),
+                    caption="QR Voucher",
+                    width=130,
+                )
 
         qua_chon = st.selectbox(
             "Chọn phần quà hoặc ưu đãi:",
@@ -78,6 +89,22 @@ def render_map_gift_tab():
             )
             df_vouchers = pd.DataFrame(redemptions)
             st.dataframe(df_vouchers, width="stretch", hide_index=True)
+            voucher_codes = [
+                redemption["Mã Voucher"]
+                for redemption in redemptions
+                if redemption.get("Mã Voucher")
+            ]
+            if voucher_codes:
+                selected_qr_code = st.selectbox(
+                    "Hiển thị mã QR cho voucher:",
+                    voucher_codes,
+                    key="select_voucher_qr",
+                )
+                st.image(
+                    generate_qr_png(selected_qr_code, box_size=6),
+                    caption=f"Mã QR: {selected_qr_code}",
+                    width=150,
+                )
 
     st.divider()
     _render_staff_verification()

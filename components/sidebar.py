@@ -1,5 +1,6 @@
 import html
 import streamlit as st
+from components.qr_helper import generate_qr_png, get_app_base_url
 from config.settings import MAX_DAILY_CHATS
 from services.auth_service import (
     authenticate_user,
@@ -7,6 +8,25 @@ from services.auth_service import (
     get_green_credits,
     register_user,
 )
+
+
+def _render_sidebar_qr() -> None:
+    """Hiển thị mã QR truy cập nhanh Cố Đô AI ở thanh bên."""
+    app_url = get_app_base_url()
+    qr_bytes = generate_qr_png(app_url, box_size=6, border=2)
+    with st.expander("📱 Quét mã QR truy cập web", expanded=False):
+        st.image(
+            qr_bytes,
+            caption="Quét để mở Cố Đô AI trên điện thoại",
+            width="stretch",
+        )
+        st.download_button(
+            label="Tải ảnh QR Web (PNG)",
+            data=qr_bytes,
+            file_name="QR_Web_CoDoAI.png",
+            mime="image/png",
+            width="stretch",
+        )
 
 
 def render_sidebar() -> bool:
@@ -79,6 +99,7 @@ def render_sidebar() -> bool:
                 """,
                 unsafe_allow_html=True,
             )
+            _render_sidebar_qr()
             return False
 
         current_credits = get_green_credits(user["id"])
@@ -116,6 +137,8 @@ def render_sidebar() -> bool:
             """,
             unsafe_allow_html=True,
         )
+
+        _render_sidebar_qr()
 
         st.divider()
         if st.button("Đăng xuất", width="stretch"):
